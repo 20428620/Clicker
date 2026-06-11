@@ -11,9 +11,10 @@ import subprocess
 import ctypes
 import json
 import shutil
+import platform  # 新增：用于判断操作系统
 
 # --- 全局字体配置 ---
-FONT_CN = ("宋体", 12)
+FONT_CN = ("宋体", 10)
 
 
 # --- 资源路径处理函数 (用于打包) ---
@@ -24,8 +25,35 @@ def resource_path(relative_path):
     return os.path.join(os.path.abspath("."), relative_path)
 
 
-# 配置文件保存路径
-CONFIG_FILE = "button_config.json"
+# --- 新增：获取系统用户数据目录 ---
+def get_app_data_dir():
+    """获取系统用户数据目录，兼容 Windows, macOS, Linux"""
+    app_name = "ClickerApp"  # 你的应用名称，用于创建独立文件夹
+    system = platform.system()
+
+    if system == 'Windows':
+        base_dir = os.environ.get('LOCALAPPDATA', os.path.expanduser('~'))
+    elif system == 'Darwin':
+        base_dir = os.path.expanduser('~/Library/Application Support')
+    else:
+        base_dir = os.path.expanduser('~/.local/share')
+
+    app_dir = os.path.join(base_dir, app_name)
+    return app_dir
+
+
+# --- 修改：配置文件和截图目录指向用户数据文件夹 ---
+DATA_DIR = get_app_data_dir()
+CONFIG_FILE = os.path.join(DATA_DIR, "button_config.json")
+CAPTURED_DIR = os.path.join(DATA_DIR, "captured_buttons")
+
+# 确保目录存在
+os.makedirs(CAPTURED_DIR, exist_ok=True)
+
+
+def cv_imread(file_path):
+    """兼容中文路径的图片读取函数"""
+    return cv2.imdecode(np.fromfile(file_path, dtype=np.uint8), -1)
 
 
 class SettingsWindow:
@@ -36,9 +64,8 @@ class SettingsWindow:
         self.top.resizable(False, False)
         self.app = app
 
-        # 强制设置窗口为主窗口的临时子窗口，保证其始终在主窗口前方且主窗口无法操作
         self.top.transient(parent)
-        self.top.grab_set()  # 模态窗口，捕获所有事件
+        self.top.grab_set()
 
         try:
             self.top.iconbitmap(resource_path('Mouse.ico'))
@@ -48,12 +75,9 @@ class SettingsWindow:
         self.buttons_data = list(app.custom_buttons)
         self.clipboard_data = None
 
-        # --- 界面布局 ---
-        # 1. 列表与右侧按钮的整体容器
         list_container = tk.Frame(self.top)
         list_container.pack(pady=10, fill=tk.BOTH, expand=True, padx=10)
 
-        # 2. 左侧：Listbox 和 滚动条
         left_frame = tk.Frame(list_container)
         left_frame.pack(side=tk.LEFT, fill=tk.BOTH, expand=True)
 
@@ -64,12 +88,10 @@ class SettingsWindow:
         scrollbar.pack(side=tk.RIGHT, fill=tk.Y)
         self.listbox.config(yscrollcommand=scrollbar.set)
 
-        # 绑定双击事件切换滚屏状态
         self.listbox.bind("<Double-Button-1>", self.toggle_scroll)
 
-        # 3. 右侧：操作按钮列
         right_btn_frame = tk.Frame(list_container)
-        right_btn_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(10, 0))  # 靠右填充，左侧留点间距
+        right_btn_frame.pack(side=tk.RIGHT, fill=tk.Y, padx=(10, 0))
 
         tk.Button(right_btn_frame, text="上 移", command=self.move_up, font=FONT_CN, width=8, height=1).pack(
             side=tk.TOP, pady=3)
@@ -86,27 +108,24 @@ class SettingsWindow:
         tk.Button(right_btn_frame, text="修改阈值", command=self.edit_threshold, font=FONT_CN, width=8, height=1).pack(
             side=tk.TOP, pady=3)
 
-        # 4. 添加按钮区域
         add_frame = tk.Frame(self.top)
         add_frame.pack(pady=5)
 
-        tk.Label(add_frame, text="按钮类型:", font=FONT_CN).pack(side=tk.LEFT, padx=5)
+        tk.Label(add_frame, text="对象类型:", font=FONT_CN).pack(side=tk.LEFT, padx=5)
         self.btn_type_var = tk.StringVar(value="click")
-        tk.Radiobutton(add_frame, text="点击按钮 (自动点击)", variable=self.btn_type_var, value="click",
-                       font=FONT_CN).pack(
-            side=tk.LEFT, padx=5)
-        tk.Radiobutton(add_frame, text="信号按钮 (触发下一点击)", variable=self.btn_type_var,
-                       value="signal", font=FONT_CN).pack(side=tk.LEFT, padx=5)
+        tk.Radiobutton(add_frame, text="点击对象 (自动点击)", variable=self.btn_type_var, value="click",
+                       font=FONT_CN).pack(side=tk.LEFT, padx=5)
+        tk.Radiobutton(add_frame, text="信号对象 (触发下一点击)", variable=self.btn_type_var, value="signal",
+                       font=FONT_CN).pack(side=tk.LEFT, padx=5)
 
         btn_frame = tk.Frame(self.top)
         btn_frame.pack(pady=5)
 
-        tk.Button(btn_frame, text="添加本地图片", command=self.add_image, font=FONT_CN, width=14, height=1).pack(
+        tk.Button(btn_frame, text="添加本地对象图片", command=self.add_image, font=FONT_CN, width=16, height=1).pack(
             side=tk.LEFT, padx=5)
-        tk.Button(btn_frame, text="截取屏幕图片", command=self.capture_screen, font=FONT_CN, width=14, height=1).pack(
-            side=tk.LEFT, padx=5)
+        tk.Button(btn_frame, text="截取屏幕对象图片", command=self.capture_screen, font=FONT_CN, width=16,
+                  height=1).pack(side=tk.LEFT, padx=5)
 
-        # 5. 保存与关闭按钮区域 (分开布局)
         save_close_frame = tk.Frame(self.top)
         save_close_frame.pack(pady=(15, 20))
 
@@ -126,31 +145,23 @@ class SettingsWindow:
             self.listbox.insert(tk.END, display_text)
 
     def toggle_scroll(self, event):
-        """双击列表项切换滚屏寻找状态"""
         idx = self.listbox.nearest(event.y)
-        if idx < 0 or idx >= len(self.buttons_data):
-            return
-
+        if idx < 0 or idx >= len(self.buttons_data): return
         self.listbox.selection_clear(0, tk.END)
         self.listbox.selection_set(idx)
-
         current_scroll = self.buttons_data[idx].get('scroll', True)
         self.buttons_data[idx]['scroll'] = not current_scroll
         self.refresh_listbox()
-        # 保持选中状态
         self.listbox.selection_set(idx)
-
         status_str = "开启" if not current_scroll else "关闭"
         self.app.log(f"按钮【{self.buttons_data[idx]['name']}】滚屏寻找已{status_str}")
 
     def edit_threshold(self):
-        """修改选中按钮的识别阈值"""
         selected = self.listbox.curselection()
         if not selected:
             messagebox.showwarning("提示", "请先选择要修改阈值的项")
             return
         idx = selected[0]
-
         old_threshold = self.buttons_data[idx].get('threshold', 0.8)
 
         def set_dialog_icon():
@@ -168,9 +179,7 @@ class SettingsWindow:
 
         if new_threshold_str is not None:
             try:
-                # 尝试转换为浮点数
                 new_threshold = float(new_threshold_str)
-                # 检查范围是否合法
                 if 0.0 < new_threshold <= 1.0:
                     self.buttons_data[idx]['threshold'] = new_threshold
                     self.refresh_listbox()
@@ -186,23 +195,19 @@ class SettingsWindow:
             img_path = filedialog.askopenfilename(title="选择按钮图片",
                                                   filetypes=[("PNG Images", "*.png"), ("JPEG Images", "*.jpg"),
                                                              ("All Files", "*.*")])
-
         if img_path:
             if not btn_name:
                 btn_name = os.path.splitext(os.path.basename(img_path))[0]
-
             btn_type = self.btn_type_var.get()
-            # 默认：信号按钮不滚屏，点击按钮滚屏
             default_scroll = False if btn_type == 'signal' else True
             self.buttons_data.append(
                 {"name": btn_name, "path": img_path, "threshold": 0.8, "type": btn_type, "scroll": default_scroll})
             self.refresh_listbox()
 
     def capture_screen(self):
-        self.top.iconify()
-        self.app.root.iconify()
+        self.top.withdraw()
+        self.app.root.withdraw()
         time.sleep(0.5)
-
         try:
             screenshot = pyautogui.screenshot()
             self.top.deiconify()
@@ -214,7 +219,7 @@ class SettingsWindow:
             messagebox.showerror("错误", f"截图失败: {e}")
 
     def on_crop_finish(self, crop_img, save_path):
-        cv2.imwrite(save_path, crop_img)
+        cv2.imencode('.png', crop_img)[1].tofile(save_path)
         default_name = os.path.splitext(os.path.basename(save_path))[0]
 
         def set_dialog_icon():
@@ -269,19 +274,18 @@ class SettingsWindow:
         if not self.clipboard_data:
             messagebox.showwarning("提示", "剪贴板为空，请先复制一个按钮")
             return
-
         original_path = self.clipboard_data.get('path')
         if not os.path.exists(original_path):
             messagebox.showerror("错误", f"源图片文件不存在: {original_path}\n可能已被移动或删除，无法粘贴。")
             return
 
-        if not os.path.exists("captured_buttons"):
-            os.makedirs("captured_buttons")
+        if not os.path.exists(CAPTURED_DIR):
+            os.makedirs(CAPTURED_DIR)
 
         timestamp = int(time.time() * 1000)
         _, ext = os.path.splitext(original_path)
         new_filename = f"pasted_{timestamp}{ext}"
-        new_path = os.path.join("captured_buttons", new_filename)
+        new_path = os.path.join(CAPTURED_DIR, new_filename)
 
         try:
             shutil.copy2(original_path, new_path)
@@ -293,7 +297,6 @@ class SettingsWindow:
         new_btn_data = copy.deepcopy(self.clipboard_data)
         new_btn_data['path'] = new_path
         new_btn_data['name'] = f"{self.clipboard_data['name']}_副本"
-
         self.buttons_data.append(new_btn_data)
         self.refresh_listbox()
         self.app.log(f"已粘贴按钮: {new_btn_data['name']}")
@@ -309,7 +312,6 @@ class SettingsWindow:
                 messagebox.showwarning("提示", "请先选择要重命名的项")
                 return
             idx = selected[0]
-
         old_name = self.buttons_data[idx]['name']
 
         def set_dialog_icon():
@@ -323,30 +325,26 @@ class SettingsWindow:
 
         self.top.after(10, set_dialog_icon)
         new_name = simpledialog.askstring("重命名", "请输入新的名称:", initialvalue=old_name, parent=self.top)
-
         if new_name and new_name.strip():
             self.buttons_data[idx]['name'] = new_name.strip()
             self.refresh_listbox()
             self.app.log(f"按钮已重命名: {old_name} -> {new_name}")
 
     def save_config(self):
-        """仅保存配置，不关闭窗口"""
         if not self.buttons_data:
             if not messagebox.askyesno("提示", "当前未设置任何按钮图片，确定要保存吗？"):
                 return
-
         self.app.custom_buttons = list(self.buttons_data)
         try:
             with open(CONFIG_FILE, 'w', encoding='utf-8') as f:
                 json.dump(self.app.custom_buttons, f, ensure_ascii=False, indent=4)
             self.app.log("设置已保存")
             self.app.check_custom_images()
-            messagebox.showinfo("提示", "设置保存成功！")  # 给用户一个保存成功的反馈
+            messagebox.showinfo("提示", "设置保存成功！")
         except Exception as e:
             messagebox.showerror("错误", f"保存配置失败: {e}")
 
     def close_window(self):
-        """关闭窗口"""
         self.top.destroy()
 
 
@@ -355,7 +353,6 @@ class CropWindow:
         self.top = tk.Toplevel(parent)
         self.top.title("框选按钮区域 (按 ESC 取消)")
         self.callback = callback
-
         try:
             self.top.iconbitmap(resource_path('Mouse.ico'))
         except:
@@ -399,7 +396,6 @@ class CropWindow:
 
     def on_mouse_up(self, event):
         end_x, end_y = event.x, event.y
-
         x1 = min(self.start_x, end_x)
         y1 = min(self.start_y, end_y)
         x2 = max(self.start_x, end_x)
@@ -411,11 +407,11 @@ class CropWindow:
 
         crop_img = self.screenshot_cv2[y1:y2, x1:x2]
 
-        if not os.path.exists("captured_buttons"):
-            os.makedirs("captured_buttons")
+        if not os.path.exists(CAPTURED_DIR):
+            os.makedirs(CAPTURED_DIR)
 
         timestamp = int(time.time() * 1000)
-        save_path = os.path.join("captured_buttons", f"btn_{timestamp}.png")
+        save_path = os.path.join(CAPTURED_DIR, f"btn_{timestamp}.png")
 
         self.top.destroy()
         self.callback(crop_img, save_path)
@@ -425,7 +421,7 @@ class VideoAutoClicker:
     def __init__(self, root):
         self.root = root
         self.root.title("Clicker")
-        self.root.geometry("600x500")  # 稍微拉大主窗口以适应12号字
+        self.root.geometry("600x500")
         self.root.resizable(False, False)
 
         try:
@@ -435,8 +431,10 @@ class VideoAutoClicker:
 
         self.is_running = False
         self.thread = None
+        self.keep_alive_thread = None  # 新增：保活唤醒线程
         self.original_screensaver_state = None
         self.custom_buttons = []
+        self.templates_cache = {}
 
         self.load_config()
         self.check_custom_images()
@@ -450,13 +448,9 @@ class VideoAutoClicker:
                 with open(CONFIG_FILE, 'r', encoding='utf-8') as f:
                     self.custom_buttons = json.load(f)
                     for btn in self.custom_buttons:
-                        if 'type' not in btn:
-                            btn['type'] = 'click'
-                        if 'threshold' not in btn:
-                            btn['threshold'] = 0.8
-                        # 兼容旧配置：如果没有scroll字段，则根据type自动补全默认值
-                        if 'scroll' not in btn:
-                            btn['scroll'] = False if btn.get('type') == 'signal' else True
+                        if 'type' not in btn: btn['type'] = 'click'
+                        if 'threshold' not in btn: btn['threshold'] = 0.8
+                        if 'scroll' not in btn: btn['scroll'] = False if btn.get('type') == 'signal' else True
             except:
                 self.custom_buttons = []
 
@@ -467,7 +461,6 @@ class VideoAutoClicker:
             if not os.path.exists(btn['path']):
                 missing.append(btn['name'])
                 self.images_ready = False
-
         if missing and hasattr(self, 'label_info'):
             self.label_info.config(text=f"错误: 缺少图片文件: {', '.join(missing)}", fg="red")
         elif hasattr(self, 'label_info'):
@@ -533,11 +526,23 @@ class VideoAutoClicker:
     def update_status(self, text):
         self.label_status.config(text=text)
 
+    def load_templates(self):
+        self.templates_cache.clear()
+        for btn in self.custom_buttons:
+            path = btn['path']
+            if os.path.exists(path):
+                template = cv_imread(path)
+                if template is not None:
+                    self.templates_cache[path] = template
+                else:
+                    self.log(f"警告: 无法解码图片 {path}")
+            else:
+                self.log(f"警告: 图片不存在 {path}")
+
     def find_image_on_screen(self, image_path, threshold=0.8):
         try:
-            template = cv2.imread(image_path)
-            if template is None:
-                return None
+            template = self.templates_cache.get(image_path)
+            if template is None: return None
 
             screen = pyautogui.screenshot()
             screen_np = np.array(screen)
@@ -557,28 +562,41 @@ class VideoAutoClicker:
             return None
 
     def scroll_and_find(self, btn_name, btn_path, threshold):
-        """滚动屏幕寻找按钮，找不到则弹窗提示"""
-        max_scrolls = 40  # 最大滚动次数，防止死循环
-        scroll_step = -25  # 向下滚动距离
-
+        max_scrolls = 40
+        scroll_step = -25
         for i in range(max_scrolls):
-            if not self.is_running:
-                return None
-
+            if not self.is_running: return None
             pos = self.find_image_on_screen(btn_path, threshold)
-            if pos:
-                return pos
-
-            # 未找到，向下滚动
+            if pos: return pos
             self.root.after(0, lambda n=btn_name, idx=i: self.log(f"未找到【{n}】，向下滚动... ({idx + 1})"))
             pyautogui.scroll(scroll_step)
-            time.sleep(0.5)  # 给页面滚动和加载的时间
-
-        # 滚动到底仍未找到，弹窗提示
+            time.sleep(0.5)
         self.root.after(0, lambda n=btn_name: messagebox.showerror("查找失败",
                                                                    f"已滚动到底部，仍未找到按钮【{n}】！\n请检查按钮图片或页面状态。"))
         self.stop_monitoring()
         return None
+
+    # --- 新增：防止黑屏与自动唤醒的后台线程逻辑 ---
+    def keep_alive_and_wake_loop(self):
+        """定时向系统发送活动信号，阻止黑屏并在黑屏时尝试唤醒"""
+        while self.is_running:
+            if sys.platform == 'win32':
+                try:
+                    # 1. 模拟一次极其微小的鼠标移动（通常不可见，仅1像素的往复），重置系统息屏倒计时
+                    # 即使屏幕已经黑屏，这也会被Windows识别为用户输入，从而瞬间点亮屏幕
+                    current_x, current_y = pyautogui.position()
+                    pyautogui.moveTo(current_x + 1, current_y)
+                    pyautogui.moveTo(current_x, current_y)
+
+                    # 2. 调用底层API通知系统持续唤醒状态
+                    ES_SYSTEM_REQUIRED = 0x00000001
+                    ES_DISPLAY_REQUIRED = 0x00000002
+                    ES_CONTINUOUS = 0x80000000
+                    ctypes.windll.kernel32.SetThreadExecutionState(
+                        ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)
+                except:
+                    pass
+            time.sleep(10)  # 每30秒保活一次，足以打断绝大多数系统的息屏周期
 
     def monitoring_loop(self):
         if not self.custom_buttons:
@@ -589,33 +607,25 @@ class VideoAutoClicker:
         while self.is_running:
             try:
                 for idx, btn_info in enumerate(self.custom_buttons):
-                    if not self.is_running:
-                        break
-
+                    if not self.is_running: break
                     btn_name = btn_info['name']
                     btn_path = btn_info['path']
                     btn_type = btn_info.get('type', 'click')
                     threshold = btn_info.get('threshold', 0.8)
                     need_scroll = btn_info.get('scroll', True)
 
-                    # --- 1. 处理信号按钮 ---
                     if btn_type == 'signal':
                         self.root.after(0, lambda n=btn_name: self.update_status(f"状态: 等待信号【{n}】..."))
                         self.root.after(0, lambda n=btn_name: self.log(f"等待信号【{n}】出现..."))
-
-                        # 信号按钮的寻找逻辑：根据need_scroll决定是否滚屏
                         while self.is_running:
                             pos = self.find_image_on_screen(btn_path, threshold)
                             if pos:
                                 self.root.after(0, lambda n=btn_name: self.log(f">>> 检测到信号【{n}】"))
                                 break
-
                             if need_scroll:
-                                # 如果允许滚屏，向下滚动一次并短暂等待
                                 pyautogui.scroll(-25)
                                 time.sleep(0.5)
                             else:
-                                # 如果不滚屏，则固定间隔等待
                                 time.sleep(1)
 
                         if self.is_running and idx + 1 < len(self.custom_buttons):
@@ -630,14 +640,13 @@ class VideoAutoClicker:
                                     f"状态: 信号已出现，寻找点击【{n}】..."))
                                 self.root.after(0, lambda n=next_name: self.log(f"信号触发，寻找点击按钮【{n}】..."))
 
-                                # 根据配置决定是否滚动查找
                                 if next_need_scroll:
                                     click_pos = self.scroll_and_find(next_name, next_path, next_threshold)
                                 else:
                                     click_pos = self.find_image_on_screen(next_path, next_threshold)
                                     if not click_pos:
                                         self.root.after(0, lambda n=next_name: self.log(f"当前屏幕未找到【{n}】"))
-                                        click_pos = None  # 保持逻辑一致
+                                        click_pos = None
 
                                 if click_pos:
                                     pyautogui.click(click_pos[0], click_pos[1])
@@ -647,7 +656,6 @@ class VideoAutoClicker:
                                 self.root.after(0, self.log("警告: 信号按钮后未紧跟点击按钮！"))
                         continue
 
-                    # --- 2. 处理点击按钮 ---
                     elif btn_type == 'click':
                         if idx > 0 and self.custom_buttons[idx - 1].get('type') == 'signal':
                             continue
@@ -655,7 +663,6 @@ class VideoAutoClicker:
                         self.root.after(0, lambda n=btn_name: self.update_status(f"状态: 寻找点击【{n}】..."))
                         self.root.after(0, lambda n=btn_name: self.log(f"寻找点击按钮【{n}】..."))
 
-                        # 根据配置决定是否滚动查找
                         if need_scroll:
                             click_pos = self.scroll_and_find(btn_name, btn_path, threshold)
                         else:
@@ -684,6 +691,7 @@ class VideoAutoClicker:
             self.btn_start.config(state=tk.DISABLED)
             self.btn_stop.config(state=tk.NORMAL)
             self.log("=== 任务开始 ===")
+            self.load_templates()
 
             try:
                 if sys.platform == 'win32':
@@ -706,6 +714,11 @@ class VideoAutoClicker:
             except Exception as e:
                 self.log(f"警告: 修改电源/屏保设置失败，请手动设置 ({e})")
 
+            # 启动防黑屏唤醒守护线程
+            self.keep_alive_thread = threading.Thread(target=self.keep_alive_and_wake_loop, daemon=True)
+            self.keep_alive_thread.start()
+            self.log("已启动屏幕保活及唤醒守护服务")
+
             self.thread = threading.Thread(target=self.monitoring_loop, daemon=True)
             self.thread.start()
 
@@ -715,9 +728,14 @@ class VideoAutoClicker:
             self.btn_start.config(state=tk.NORMAL)
             self.btn_stop.config(state=tk.DISABLED)
             self.log("=== 任务停止 ===")
+            self.templates_cache.clear()
 
             try:
                 if sys.platform == 'win32':
+                    # 恢复执行状态
+                    ES_CONTINUOUS = 0x80000000
+                    ctypes.windll.kernel32.SetThreadExecutionState(ES_CONTINUOUS)
+
                     subprocess.run(['powercfg', '/change', 'monitor-timeout-ac', '10'], check=True, shell=True)
                     subprocess.run(['powercfg', '/change', 'standby-timeout-ac', '30'], check=True, shell=True)
                     self.log("已恢复系统休眠设置")
