@@ -13,11 +13,11 @@ import json
 import shutil
 import platform  # 新增：用于判断操作系统
 
-# --- 全局字体配置 ---
+# 全局字体配置 ---
 FONT_CN = ("宋体", 10)
 
 
-# --- 资源路径处理函数 (用于打包) ---
+# 资源路径处理函数 (用于打包) ---
 def resource_path(relative_path):
     """ 获取资源绝对路径，兼容 PyInstaller 打包 """
     if hasattr(sys, '_MEIPASS'):
@@ -25,7 +25,7 @@ def resource_path(relative_path):
     return os.path.join(os.path.abspath("."), relative_path)
 
 
-# --- 新增：获取系统用户数据目录 ---
+# 获取系统用户数据目录 ---
 def get_app_data_dir():
     """获取系统用户数据目录，兼容 Windows, macOS, Linux"""
     app_name = "ClickerApp"  # 你的应用名称，用于创建独立文件夹
@@ -42,7 +42,7 @@ def get_app_data_dir():
     return app_dir
 
 
-# --- 修改：配置文件和截图目录指向用户数据文件夹 ---
+# 配置文件和截图目录指向用户数据文件夹 ---
 DATA_DIR = get_app_data_dir()
 CONFIG_FILE = os.path.join(DATA_DIR, "button_config.json")
 CAPTURED_DIR = os.path.join(DATA_DIR, "captured_buttons")
@@ -59,7 +59,7 @@ def cv_imread(file_path):
 class SettingsWindow:
     def __init__(self, parent, app):
         self.top = tk.Toplevel(parent)
-        self.top.title("设置点击流程")
+        self.top.title("任务流程")
         self.top.geometry("600x500")
         self.top.resizable(False, False)
         self.app = app
@@ -111,19 +111,19 @@ class SettingsWindow:
         add_frame = tk.Frame(self.top)
         add_frame.pack(pady=5)
 
-        tk.Label(add_frame, text="对象类型:", font=FONT_CN).pack(side=tk.LEFT, padx=5)
+        tk.Label(add_frame, text="目标类型:", font=FONT_CN).pack(side=tk.LEFT, padx=5)
         self.btn_type_var = tk.StringVar(value="click")
-        tk.Radiobutton(add_frame, text="点击对象 (自动点击)", variable=self.btn_type_var, value="click",
+        tk.Radiobutton(add_frame, text="点击目标 (自动点击)", variable=self.btn_type_var, value="click",
                        font=FONT_CN).pack(side=tk.LEFT, padx=5)
-        tk.Radiobutton(add_frame, text="信号对象 (触发下一点击)", variable=self.btn_type_var, value="signal",
+        tk.Radiobutton(add_frame, text="信号目标 (触发下一点击)", variable=self.btn_type_var, value="signal",
                        font=FONT_CN).pack(side=tk.LEFT, padx=5)
 
         btn_frame = tk.Frame(self.top)
         btn_frame.pack(pady=5)
 
-        tk.Button(btn_frame, text="添加本地对象图片", command=self.add_image, font=FONT_CN, width=16, height=1).pack(
+        tk.Button(btn_frame, text="添加本地目标图片", command=self.add_image, font=FONT_CN, width=16, height=1).pack(
             side=tk.LEFT, padx=5)
-        tk.Button(btn_frame, text="截取屏幕对象图片", command=self.capture_screen, font=FONT_CN, width=16,
+        tk.Button(btn_frame, text="截取屏幕目标图片", command=self.capture_screen, font=FONT_CN, width=16,
                   height=1).pack(side=tk.LEFT, padx=5)
 
         save_close_frame = tk.Frame(self.top)
@@ -154,7 +154,7 @@ class SettingsWindow:
         self.refresh_listbox()
         self.listbox.selection_set(idx)
         status_str = "开启" if not current_scroll else "关闭"
-        self.app.log(f"按钮【{self.buttons_data[idx]['name']}】滚屏寻找已{status_str}")
+        self.app.log(f"目标【{self.buttons_data[idx]['name']}】滚屏寻找已{status_str}")
 
     def edit_threshold(self):
         selected = self.listbox.curselection()
@@ -184,7 +184,7 @@ class SettingsWindow:
                     self.buttons_data[idx]['threshold'] = new_threshold
                     self.refresh_listbox()
                     self.app.log(
-                        f"按钮【{self.buttons_data[idx]['name']}】阈值已修改: {old_threshold} -> {new_threshold}")
+                        f"目标【{self.buttons_data[idx]['name']}】阈值已修改: {old_threshold} -> {new_threshold}")
                 else:
                     messagebox.showerror("错误", "阈值必须在 0.0 到 1.0 之间！")
             except ValueError:
@@ -192,7 +192,7 @@ class SettingsWindow:
 
     def add_image(self, img_path=None, btn_name=None):
         if not img_path:
-            img_path = filedialog.askopenfilename(title="选择按钮图片",
+            img_path = filedialog.askopenfilename(title="选择目标图片",
                                                   filetypes=[("PNG Images", "*.png"), ("JPEG Images", "*.jpg"),
                                                              ("All Files", "*.*")])
         if img_path:
@@ -224,7 +224,7 @@ class SettingsWindow:
 
         def set_dialog_icon():
             for widget in self.top.winfo_children():
-                if isinstance(widget, tk.Toplevel) and widget.title() == "按钮命名":
+                if isinstance(widget, tk.Toplevel) and widget.title() == "目标命名":
                     try:
                         widget.iconbitmap(resource_path('Mouse.ico'))
                     except:
@@ -232,7 +232,7 @@ class SettingsWindow:
                     break
 
         self.top.after(10, set_dialog_icon)
-        user_name = simpledialog.askstring("按钮命名", "请为截取的按钮输入名称:", initialvalue=default_name,
+        user_name = simpledialog.askstring("目标命名", "请为截取的目标输入名称:", initialvalue=default_name,
                                            parent=self.top)
         final_name = user_name if user_name else default_name
         self.add_image(save_path, final_name)
@@ -266,13 +266,13 @@ class SettingsWindow:
         if selected:
             import copy
             self.clipboard_data = copy.deepcopy(self.buttons_data[selected[0]])
-            self.app.log(f"已复制按钮: {self.clipboard_data['name']}")
+            self.app.log(f"已复制目标: {self.clipboard_data['name']}")
         else:
             messagebox.showwarning("提示", "请先选择要复制的项")
 
     def paste_item(self):
         if not self.clipboard_data:
-            messagebox.showwarning("提示", "剪贴板为空，请先复制一个按钮")
+            messagebox.showwarning("提示", "剪贴板为空，请先复制一个目标")
             return
         original_path = self.clipboard_data.get('path')
         if not os.path.exists(original_path):
@@ -299,7 +299,7 @@ class SettingsWindow:
         new_btn_data['name'] = f"{self.clipboard_data['name']}_副本"
         self.buttons_data.append(new_btn_data)
         self.refresh_listbox()
-        self.app.log(f"已粘贴按钮: {new_btn_data['name']}")
+        self.app.log(f"已粘贴目标: {new_btn_data['name']}")
 
     def rename_item(self, event):
         if event:
@@ -328,11 +328,11 @@ class SettingsWindow:
         if new_name and new_name.strip():
             self.buttons_data[idx]['name'] = new_name.strip()
             self.refresh_listbox()
-            self.app.log(f"按钮已重命名: {old_name} -> {new_name}")
+            self.app.log(f"目标已重命名: {old_name} -> {new_name}")
 
     def save_config(self):
         if not self.buttons_data:
-            if not messagebox.askyesno("提示", "当前未设置任何按钮图片，确定要保存吗？"):
+            if not messagebox.askyesno("提示", "当前未设置任何目标图片，确定要保存吗？"):
                 return
         self.app.custom_buttons = list(self.buttons_data)
         try:
@@ -351,7 +351,7 @@ class SettingsWindow:
 class CropWindow:
     def __init__(self, parent, screenshot, callback):
         self.top = tk.Toplevel(parent)
-        self.top.title("框选按钮区域 (按 ESC 取消)")
+        self.top.title("框选目标区域 (按 ESC 取消)")
         self.callback = callback
         try:
             self.top.iconbitmap(resource_path('Mouse.ico'))
@@ -431,7 +431,7 @@ class VideoAutoClicker:
 
         self.is_running = False
         self.thread = None
-        self.keep_alive_thread = None  # 新增：保活唤醒线程
+        self.keep_alive_thread = None  # 保活唤醒线程
         self.original_screensaver_state = None
         self.custom_buttons = []
         self.templates_cache = {}
@@ -464,14 +464,30 @@ class VideoAutoClicker:
         if missing and hasattr(self, 'label_info'):
             self.label_info.config(text=f"错误: 缺少图片文件: {', '.join(missing)}", fg="red")
         elif hasattr(self, 'label_info'):
-            self.label_info.config(text=f"已加载 {len(self.custom_buttons)} 个自定义按钮", fg="green")
+            self.label_info.config(text=f"已加载 {len(self.custom_buttons)} 个自定义目标", fg="green")
+
+    def show_about(self):
+        about_text = (
+            "Clicker\n"
+            "版本: 1.0\n"
+            "作者: Jimmy\n"
+            "邮箱: 20428620@qq.com\n"
+            "日期: 2026-6-11\n"
+            "描述: 这是一个监视屏幕并自动识别和点击预先设定的目标的小工具。"
+        )
+        # 弹出信息提示框
+        messagebox.showinfo("关于", about_text)
 
     def create_menu(self):
         menubar = tk.Menu(self.root, font=FONT_CN)
         settings_menu = tk.Menu(menubar, tearoff=0, font=FONT_CN)
-        settings_menu.add_command(label="设置点击流程", command=self.open_settings)
+        about_menu = tk.Menu(menubar, tearoff=0, font=FONT_CN)
+        settings_menu.add_command(label="任务流程", command=self.open_settings)
+        about_menu.add_command(label="关于", command=self.show_about,accelerator='F1')
         menubar.add_cascade(label="设置", menu=settings_menu)
+        menubar.add_cascade(label="关于", menu=about_menu)
         self.root.config(menu=menubar)
+        self.root.bind('<F1>', lambda event: self.show_about())
 
     def open_settings(self):
         if self.is_running:
@@ -480,7 +496,7 @@ class VideoAutoClicker:
         SettingsWindow(self.root, self)
 
     def create_widgets(self):
-        status_text = f"已加载 {len(self.custom_buttons)} 个自定义按钮" if self.custom_buttons else "请点击【设置】添加需要识别的按钮"
+        status_text = f"已加载 {len(self.custom_buttons)} 个自定义目标" if self.custom_buttons else "请点击【设置】添加需要处理的目标"
         color = "green" if self.custom_buttons else "black"
         self.label_info = tk.Label(self.root, text=status_text, fg=color, wraplength=550, font=FONT_CN)
         self.label_info.pack(pady=10)
@@ -572,11 +588,11 @@ class VideoAutoClicker:
             pyautogui.scroll(scroll_step)
             time.sleep(0.5)
         self.root.after(0, lambda n=btn_name: messagebox.showerror("查找失败",
-                                                                   f"已滚动到底部，仍未找到按钮【{n}】！\n请检查按钮图片或页面状态。"))
+                                                                   f"已滚动到底部，仍未找到目标【{n}】！\n请检查目标图片或页面状态。"))
         self.stop_monitoring()
         return None
 
-    # --- 新增：防止黑屏与自动唤醒的后台线程逻辑 ---
+    # 防止黑屏与自动唤醒的后台线程逻辑
     def keep_alive_and_wake_loop(self):
         """定时向系统发送活动信号，阻止黑屏并在黑屏时尝试唤醒"""
         while self.is_running:
@@ -596,11 +612,11 @@ class VideoAutoClicker:
                         ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)
                 except:
                     pass
-            time.sleep(10)  # 每30秒保活一次，足以打断绝大多数系统的息屏周期
+            time.sleep(10)  # 每10秒保活一次，足以打断绝大多数系统的息屏周期
 
     def monitoring_loop(self):
         if not self.custom_buttons:
-            self.root.after(0, lambda: self.log("错误: 未设置任何按钮图片！"))
+            self.root.after(0, lambda: self.log("错误: 未设置任何目标图片！"))
             self.stop_monitoring()
             return
 
@@ -638,7 +654,7 @@ class VideoAutoClicker:
 
                                 self.root.after(0, lambda n=next_name: self.update_status(
                                     f"状态: 信号已出现，寻找点击【{n}】..."))
-                                self.root.after(0, lambda n=next_name: self.log(f"信号触发，寻找点击按钮【{n}】..."))
+                                self.root.after(0, lambda n=next_name: self.log(f"信号触发，寻找点击目标【{n}】..."))
 
                                 if next_need_scroll:
                                     click_pos = self.scroll_and_find(next_name, next_path, next_threshold)
@@ -653,7 +669,7 @@ class VideoAutoClicker:
                                     self.root.after(0, lambda n=next_name: self.log(f">>> 已点击【{n}】"))
                                     time.sleep(1.5)
                             else:
-                                self.root.after(0, self.log("警告: 信号按钮后未紧跟点击按钮！"))
+                                self.root.after(0, self.log("警告: 信号目标后未紧跟点击目标！"))
                         continue
 
                     elif btn_type == 'click':
@@ -661,7 +677,7 @@ class VideoAutoClicker:
                             continue
 
                         self.root.after(0, lambda n=btn_name: self.update_status(f"状态: 寻找点击【{n}】..."))
-                        self.root.after(0, lambda n=btn_name: self.log(f"寻找点击按钮【{n}】..."))
+                        self.root.after(0, lambda n=btn_name: self.log(f"寻找点击目标【{n}】..."))
 
                         if need_scroll:
                             click_pos = self.scroll_and_find(btn_name, btn_path, threshold)
@@ -683,7 +699,7 @@ class VideoAutoClicker:
 
     def start_monitoring(self):
         if not self.custom_buttons:
-            messagebox.showerror("错误", "请先在【设置】中添加需要识别的按钮图片！")
+            messagebox.showerror("错误", "请先在【设置】中添加需要处理的目标图片！")
             return
 
         if not self.is_running:
